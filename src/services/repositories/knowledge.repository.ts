@@ -1,5 +1,5 @@
 import type { KnowledgeNoteRow, Json } from '@/types/database.types'
-import type { LocalKnowledgeNote, TiptapDocument } from '@/types/database'
+import type { LocalKnowledgeNote, TiptapDocument, TiptapNode } from '@/types/database'
 import { localDb } from '@/services/database/local-db'
 import { requireSupabase } from '@/services/supabase/client'
 
@@ -191,7 +191,14 @@ export async function softDeleteKnowledgeNote(
     if (!data) throw new Error('云端没有确认这条笔记的删除状态，请刷新后检查。')
 
     try {
-      await localDb.knowledgeNotes.update(id, { syncStatus: 'synced' })
+      // Dexie.Table.update() builds recursive key-path types from the entire
+      // record. LocalKnowledgeNote.contentJson is a recursive Tiptap tree, so
+      // those mapped types can become circular. Read-modify-put is type-safe
+      // here and preserves every field on the existing local record.
+      const current = await localDb.knowledgeNotes.get(id)
+      if (current && current.userId === userId) {
+        await localDb.knowledgeNotes.put({ ...current, syncStatus: 'synced' })
+      }
     } catch {
       return { synced: true, warning: '云端已确认删除，但本机缓存状态更新失败；刷新后会重新拉取云端状态。' }
     }
@@ -210,7 +217,7 @@ function mapCloudNote(row: KnowledgeNoteRow): LocalKnowledgeNote {
     userId: row.user_id,
     title: row.title,
     content: row.content_text,
-    contentJson: row.content_json as TiptapDocument,
+    contentJson: assertTiptapDocument(row.content_json),
     contentText: row.content_text,
     format: 'tiptap-json-v1',
     tags: row.tags ?? [],
@@ -221,6 +228,50 @@ function mapCloudNote(row: KnowledgeNoteRow): LocalKnowledgeNote {
     deletedAt: row.deleted_at,
     syncStatus: 'synced',
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isTiptapAttributes(value: unknown): value is Record<string, string | number | boolean | null> {
+  return isRecord(value) && Object.values(value).every((item) =>
+    item === null || ['string', 'number', 'boolean'].includes(typeof item),
+  )
+}
+
+/** Validate cloud JSON before handing it to Tiptap. Cloud rows are untrusted input. */
+function isTiptapNode(value: unknown, depth = 0): value is TiptapNode {
+  if (depth > 100 || !isRecord(value) || typeof value.type !== 'string') return false
+
+  if (value.text !== undefined && typeof value.text !== 'string') return false
+  if (value.attrs !== undefined && !isTiptapAttributes(value.attrs)) return false
+  if (value.marks !== undefined) {
+    if (!Array.isArray(value.marks)) return false
+    if (!value.marks.every((mark) => isRecord(mark)
+      && typeof mark.type === 'string'
+      && (mark.attrs === undefined || isTiptapAttributes(mark.attrs)))) return false
+  }
+  if (value.content !== undefined) {
+    if (!Array.isArray(value.content)) return false
+    if (!value.content.every((child) => isTiptapNode(child, depth + 1))) return false
+  }
+
+  return true
+}
+
+function isTiptapDocument(value: unknown): value is TiptapDocument {
+  return isRecord(value)
+    && value.type === 'doc'
+    && Array.isArray(value.content)
+    && value.content.every((node) => isTiptapNode(node))
+}
+
+function assertTiptapDocument(value: Json): TiptapDocument {
+  if (!isTiptapDocument(value)) {
+    throw new Error('云端笔记内容格式无效，已阻止将异常数据交给富文本编辑器。')
+  }
+  return value
 }
 
 function validateInput(input: KnowledgeNoteWrite): KnowledgeNoteWrite {
@@ -236,7 +287,7 @@ function validateInput(input: KnowledgeNoteWrite): KnowledgeNoteWrite {
   if (contentText.length > MAX_CONTENT_TEXT_LENGTH) {
     throw new Error('笔记内容过长，请拆分为多篇笔记。')
   }
-  if (!input.contentJson || input.contentJson.type !== 'doc' || !Array.isArray(input.contentJson.content)) {
+  if (!isTiptapDocument(input.contentJson)) {
     throw new Error('笔记内容格式不正确，请刷新后重试。')
   }
   const serializedDocument = JSON.stringify(input.contentJson)

@@ -225,3 +225,7 @@ npm run build
 - JSON / ZIP 备份与恢复。
 
 不要把“本地暂存”理解成云端已保存；在自动同步阶段交付之前，重要笔记应在联网且显示“云端已同步”后再视为已完成云端保存。
+
+## Type-check hotfix
+
+See [docs/PHASE2_TYPECHECK_HOTFIX.md](docs/PHASE2_TYPECHECK_HOTFIX.md) for the follow-up fix to Supabase schema typing and recursive Dexie key-path typing.

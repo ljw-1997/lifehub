@@ -18,7 +18,7 @@ type TableDefinition<Row, Insert, Update> = {
   Relationships: []
 }
 
-export interface ProfileRow {
+export interface ProfileRow extends Record<string, unknown> {
   id: string
   github_username: string | null
   display_name: string | null
@@ -27,7 +27,7 @@ export interface ProfileRow {
   updated_at: string
 }
 
-export interface DailyRecordRow {
+export interface DailyRecordRow extends Record<string, unknown> {
   id: string
   user_id: string
   record_date: string
@@ -40,7 +40,7 @@ export interface DailyRecordRow {
   deleted_at: string | null
 }
 
-export interface ResourceCategoryRow {
+export interface ResourceCategoryRow extends Record<string, unknown> {
   id: string
   user_id: string
   name: string
@@ -51,7 +51,7 @@ export interface ResourceCategoryRow {
   deleted_at: string | null
 }
 
-export interface ResourceRow {
+export interface ResourceRow extends Record<string, unknown> {
   id: string
   user_id: string
   category_id: string | null
@@ -65,7 +65,7 @@ export interface ResourceRow {
   deleted_at: string | null
 }
 
-export interface AccountRow {
+export interface AccountRow extends Record<string, unknown> {
   id: string
   user_id: string
   name: string
@@ -78,7 +78,7 @@ export interface AccountRow {
   deleted_at: string | null
 }
 
-export interface FinanceCategoryRow {
+export interface FinanceCategoryRow extends Record<string, unknown> {
   id: string
   user_id: string
   transaction_type: 'income' | 'expense'
@@ -92,7 +92,7 @@ export interface FinanceCategoryRow {
   deleted_at: string | null
 }
 
-export interface TransactionRow {
+export interface TransactionRow extends Record<string, unknown> {
   id: string
   user_id: string
   account_id: string | null
@@ -107,7 +107,7 @@ export interface TransactionRow {
   deleted_at: string | null
 }
 
-export interface KnowledgeNoteRow {
+export interface KnowledgeNoteRow extends Record<string, unknown> {
   id: string
   user_id: string
   title: string
@@ -121,7 +121,7 @@ export interface KnowledgeNoteRow {
   deleted_at: string | null
 }
 
-export interface AttachmentRow {
+export interface AttachmentRow extends Record<string, unknown> {
   id: string
   user_id: string
   entity_type: 'daily' | 'resource' | 'transaction' | 'knowledge'
