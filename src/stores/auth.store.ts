@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { Session, User } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from '@/services/supabase/client'
+import { ensureOwnProfile } from '@/services/repositories/profile.repository'
 
 export const useAuthStore = defineStore('auth', () => {
   const session = ref<Session | null>(null)
@@ -27,9 +28,24 @@ export const useAuthStore = defineStore('auth', () => {
       const { data, error } = await supabase.auth.getSession()
       if (error) throw error
       session.value = data.session
+      if (data.session?.user) {
+        void ensureOwnProfile(data.session.user).catch((profileError: unknown) => {
+          // Authentication must remain available even while the schema migration is pending.
+          console.warn('LifeHub profile upsert skipped:', profileError)
+        })
+      }
 
       const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
         session.value = nextSession
+        const signedInUser = nextSession?.user
+        if (signedInUser) {
+          // Do not await network I/O inside Supabase's auth callback.
+          queueMicrotask(() => {
+            void ensureOwnProfile(signedInUser).catch((profileError: unknown) => {
+              console.warn('LifeHub profile upsert skipped:', profileError)
+            })
+          })
+        }
       })
       authSubscription?.unsubscribe()
       authSubscription = listener.subscription

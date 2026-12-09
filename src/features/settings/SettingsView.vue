@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Cloud, Database, Github, HardDrive, LogOut, ShieldCheck, Smartphone } from 'lucide-vue-next'
+import { BookOpen, Cloud, Database, Github, HardDrive, LogOut, ShieldCheck, Smartphone } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth.store'
-import { isSupabaseConfigured } from '@/services/supabase/client'
+import { isSupabaseConfigured, requireSupabase } from '@/services/supabase/client'
 import { localDatabaseReady } from '@/services/database/local-db'
 
 const authStore = useAuthStore()
@@ -12,6 +12,43 @@ const router = useRouter()
 const githubName = computed(() => String(
   authStore.user?.user_metadata?.user_name ?? authStore.user?.user_metadata?.preferred_username ?? '尚未登录',
 ))
+
+type SchemaProbeState = 'checking' | 'ready' | 'unconfigured' | 'unavailable'
+const schemaProbeState = ref<SchemaProbeState>('checking')
+const schemaProbeMessage = ref('')
+
+onMounted(() => {
+  void probeProfileTable()
+})
+
+async function probeProfileTable(): Promise<void> {
+  if (!isSupabaseConfigured) {
+    schemaProbeState.value = 'unconfigured'
+    schemaProbeMessage.value = '请先配置 Supabase 项目 URL 和 Publishable Key。'
+    return
+  }
+  if (!authStore.user) {
+    schemaProbeState.value = 'unavailable'
+    schemaProbeMessage.value = '登录后才能通过 RLS 验证用户资料表访问权限。'
+    return
+  }
+
+  schemaProbeState.value = 'checking'
+  schemaProbeMessage.value = ''
+  try {
+    const { error } = await requireSupabase()
+      .from('profiles')
+      .select('id')
+      .eq('id', authStore.user.id)
+      .maybeSingle()
+    if (error) throw error
+    schemaProbeState.value = 'ready'
+    schemaProbeMessage.value = 'profiles 表可通过当前登录会话访问。请继续运行迁移后的完整 SQL 验证和双账号隔离测试。'
+  } catch (error) {
+    schemaProbeState.value = 'unavailable'
+    schemaProbeMessage.value = error instanceof Error ? error.message : '无法验证 Supabase 数据库。'
+  }
+}
 
 async function signOut(): Promise<void> {
   try {
@@ -54,8 +91,10 @@ async function signOut(): Promise<void> {
         </div>
         <div class="settings-row">
           <div class="settings-icon"><Cloud :size="19" /></div>
-          <div class="settings-copy"><strong>云端数据服务</strong><span>Supabase PostgreSQL / Storage</span></div>
-          <el-tag type="info" effect="light">第二阶段接入</el-tag>
+          <div class="settings-copy"><strong>云端数据服务</strong><span>Supabase PostgreSQL · RLS · 私有 Storage Bucket</span><small v-if="schemaProbeMessage">{{ schemaProbeMessage }}</small></div>
+          <el-tag :type="schemaProbeState === 'ready' ? 'success' : schemaProbeState === 'checking' ? 'info' : 'warning'" effect="light">
+            {{ schemaProbeState === 'ready' ? '资料表可访问' : schemaProbeState === 'checking' ? '检测中' : schemaProbeState === 'unconfigured' ? '待配置' : '待检查' }}
+          </el-tag>
         </div>
       </div>
     </section>
@@ -74,6 +113,11 @@ async function signOut(): Promise<void> {
           <div class="settings-icon"><Smartphone :size="19" /></div>
           <div class="settings-copy"><strong>渐进式 Web 应用</strong><span>支持安装到设备桌面，缓存应用外壳</span></div>
           <el-tag type="success" effect="light">已配置</el-tag>
+        </div>
+        <div class="settings-row">
+          <div class="settings-icon"><BookOpen :size="19" /></div>
+          <div class="settings-copy"><strong>知识库编辑器</strong><span>Tiptap 3 · MIT 开源 · 结构化 JSON</span></div>
+          <el-tag type="success" effect="light">已接入</el-tag>
         </div>
         <div class="settings-row">
           <div class="settings-icon"><HardDrive :size="19" /></div>

@@ -1,8 +1,8 @@
 # LifeHub · 个人数字管理中心
 
-LifeHub 是一个以免费工具为优先的个人管理平台。当前压缩包交付的是**第一阶段基础框架**：Vue 3 + TypeScript + Vite、响应式应用外壳、GitHub OAuth、Supabase 客户端、Dexie / IndexedDB 初始化、PWA 应用外壳缓存，以及 GitHub Pages 自动部署工作流。
+LifeHub 是一个以免费工具为优先的个人管理平台。当前压缩包是在第一阶段基础框架上增量交付的**第二阶段版本（0.2.0）**：Vue 3 + TypeScript + Vite、响应式应用外壳、GitHub OAuth、Supabase 客户端、Dexie / IndexedDB、PWA 应用外壳缓存、GitHub Pages 自动部署，以及 PostgreSQL 数据模型、RLS 权限迁移、核心数据 Repository 和 Tiptap 知识库在线 CRUD。
 
-> 当前每日记录、资源管理、记账、知识总结页面是导航与占位页面。第一阶段尚未创建业务数据表，也不会伪装成已经实现云同步、附件上传或完整离线数据同步。业务模块、RLS、附件和同步引擎将在后续阶段实现。
+> 当前知识库已接入 Tiptap 富文本编辑器及云端 / 本地缓存读写。每日记录、资源管理、记账页面仍为功能框架，但对应的数据库表和基础数据访问 Repository 已提供。完整离线自动补传、Realtime 多设备同步、附件上传 UI、备份恢复仍属于后续阶段，不会把“本机暂存”误报为“云端已同步”。
 
 ## 1. 项目地址
 
@@ -50,7 +50,7 @@ npm run preview
 
 - Project Settings → API（或 API Keys）
 - 复制 Project URL
-- 复制 `Publishable key`（通常以 `sb_publishable_` 开头）
+- 复制新的 `Publishable key`（必须以 `sb_publishable_` 开头；本项目会拒绝将 Secret / service_role 或旧版 anon 格式误当作 Publishable Key）
 
 在项目根目录 `.env.local` 填写：
 
@@ -158,15 +158,16 @@ GitHub Actions 工作流会在构建步骤注入这两个值。如果暂时不�
 
 ## 6. 当前阶段的功能边界
 
-| 能力 | 第一阶段状态 |
+| 能力 | 当前状态 |
 |---|---|
 | PC / 手机响应式页面 | 已搭建 |
 | GitHub OAuth 登录入口 | 已接入 Supabase Auth 客户端，需配置 Provider |
 | 路由与模块页面 | 已搭建，占位内容 |
 | IndexedDB / Dexie | 已初始化基础本地表结构 |
 | PWA 安装与应用外壳缓存 | 已配置，须 HTTPS 部署后验证 |
-| 真实业务数据 CRUD | 第二阶段 / 后续模块 |
-| Supabase PostgreSQL 业务表与 RLS | 第二阶段 |
+| 核心业务表 Repository（记录、资源、财务） | 第二阶段已提供 |
+| Supabase PostgreSQL 业务表与 RLS SQL | 第二阶段已提供，需在目标项目执行迁移 |
+| 知识库 Tiptap 富文本编辑 + 在线 CRUD | 第二阶段已接入，需完成迁移与认证配置 |
 | 云端实时同步 | 后续阶段 |
 | 完整离线编辑、冲突解决和自动恢复同步 | 后续阶段 |
 | 图片 / 文件上传 | 后续阶段 |
@@ -182,6 +183,45 @@ Service Worker 缓存的是静态应用文件，不代表业务数据已经离�
 - 所有业务数据保存在 Supabase / 用户设备，不要提交进公开 GitHub 仓库。
 - 定期导出独立备份；免费云服务不等同于永久可用或自动备份保证。
 
-## 8. 下一阶段建议
+## 8. 第二阶段：数据库与知识库
 
-第二阶段先建立 `profiles`、`daily_records`、`resources`、`transactions`、`categories`、`knowledge_notes`、`attachments` 等数据结构，逐张表启用并测试 RLS，再开发 CRUD。随后以 IndexedDB Outbox + 幂等 mutation ID + 软删除 + 冲突检测接入多设备同步。
+### 8.1 安装依赖
+
+```bash
+npm install
+npm run type-check
+npm run build
+```
+
+`package.json` 已固定 `@tiptap/vue-3`、`@tiptap/starter-kit` 和 `@tiptap/pm` 为 3.35.1。StarterKit 提供标题、粗体、斜体、下划线、删除线、列表、链接、引用、代码块和撤销 / 重做；本项目不依赖 Tiptap Cloud 或付费协作扩展。第一次成功安装后，请将生成的 `package-lock.json` 一并提交到 GitHub，以锁定完整依赖树。
+
+### 8.2 应用数据库迁移
+
+查看 `supabase/migrations/20261209170000_lifehub_core_schema.sql`，在 Supabase Dashboard → SQL Editor → New query 中将整个文件内容粘贴到**正确的 LifeHub 项目**后执行。
+
+迁移包含 profiles、日记、数字资源、账户、收支分类、交易、Tiptap 知识笔记、附件元数据，以及每张业务表的 RLS 策略和私有 Storage bucket。
+
+执行前请阅读 `docs/PHASE2_SECURITY_REVIEW.md`。迁移为非破坏性增量 SQL，不会主动删除表或记录，但不会自动修复已存在且结构不同的同名表。
+
+### 8.3 执行数据库验证
+
+在 SQL Editor 执行 `supabase/verification/phase2_post_migration_checks.sql`，确认 9 张 public 业务表均启用 RLS、Storage bucket 为私有，并且存在四类对象策略。
+
+随后务必使用两个不同的真实登录账号执行数据隔离测试。SQL Editor 管理角色可以绕过 RLS，不能作为客户端权限验证。
+
+### 8.4 知识库使用范围
+
+- Tiptap 3 + StarterKit（MIT 开源）文档结构保存至 `knowledge_notes.content_json`（JSONB）。
+- `content_text` 用于列表摘要和基础文本搜索。
+- 标题、标签、收藏、置顶、软删除均已接入。
+- 本地 Dexie 先写缓存，再尝试云端 upsert。
+- 断网或云端错误时保留本机草稿，并明确标记为未同步；自动补传、多设备冲突处理属于后续同步阶段。
+
+### 8.5 当前尚未完成
+
+- 日记、资源、财务模块的页面 CRUD。
+- Storage 文件实际上传、私有下载签名 URL 和附件关联 UI。
+- Outbox 自动补传、Realtime 多设备同步、冲突解决。
+- JSON / ZIP 备份与恢复。
+
+不要把“本地暂存”理解成云端已保存；在自动同步阶段交付之前，重要笔记应在联网且显示“云端已同步”后再视为已完成云端保存。

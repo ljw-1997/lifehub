@@ -33,11 +33,31 @@ export interface LocalTransaction extends LocalBaseRecord {
   note?: string | null
 }
 
+export interface TiptapDocument {
+  type: 'doc'
+  content?: TiptapNode[]
+}
+
+export interface TiptapNode {
+  type: string
+  text?: string
+  attrs?: Record<string, string | number | boolean | null>
+  marks?: Array<{ type: string; attrs?: Record<string, string | number | boolean | null> }>
+  content?: TiptapNode[]
+}
+
 export interface LocalKnowledgeNote extends LocalBaseRecord {
   title: string
+  /** Plain-text compatibility field for Phase 1 / older local records. */
   content: string
-  format: 'markdown'
+  /** Structured Tiptap JSON document; optional for legacy local notes. */
+  contentJson?: TiptapDocument
+  contentText?: string
+  format: 'markdown' | 'tiptap-json-v1'
   tags: string[]
+  isFavorite?: boolean
+  isPinned?: boolean
+  syncStatus?: 'synced' | 'local-only' | 'pending'
 }
 
 export interface LocalAttachment extends LocalBaseRecord {
