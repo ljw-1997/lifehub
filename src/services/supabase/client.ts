@@ -24,7 +24,7 @@ export const supabase: SupabaseClient<Database> | null = isSupabaseConfigured
       },
       db: { schema: 'public' },
       global: {
-        headers: { 'X-Client-Info': 'lifehub-web/0.2.0' },
+        headers: { 'X-Client-Info': 'lifehub-web/0.3.0' },
       },
     })
   : null

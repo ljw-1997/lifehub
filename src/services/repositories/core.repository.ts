@@ -9,6 +9,7 @@ import type {
 } from '@/types/database.types'
 
 const MAX_LIST_LIMIT = 500
+const MAX_TRANSACTION_ROWS = 5000
 const MAX_DAILY_CONTENT_BYTES = 1_048_576
 const MAX_RESOURCE_DESCRIPTION_BYTES = 524_288
 const MAX_TRANSACTION_NOTE_BYTES = 65_536
@@ -83,6 +84,15 @@ function byteLength(value: string): number {
   return new TextEncoder().encode(value).byteLength
 }
 
+function normalizeTags(value: string[] | undefined): string[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) throw new Error('标签格式无效。')
+  const tags = [...new Set(value.map((tag) => tag.trim()).filter(Boolean))]
+  if (tags.length > 20) throw new Error('每条记录最多允许 20 个标签。')
+  if (tags.some((tag) => tag.length > 40)) throw new Error('每个标签不能超过 40 个字符。')
+  return tags
+}
+
 function normalizeHttpUrl(value?: string | null): string | null {
   if (!value?.trim()) return null
   let parsed: URL
@@ -101,17 +111,28 @@ function assertChangedRow<T>(data: T | null, entityLabel: string): asserts data 
   if (!data) throw new Error(`${entityLabel}不存在或当前账号无权操作。`)
 }
 
-export async function listDailyRecords(userId: string, limit = 100): Promise<DailyRecordRow[]> {
-  const { data, error } = await requireSupabase()
-    .from('daily_records')
-    .select('*')
-    .eq('user_id', userId)
-    .is('deleted_at', null)
-    .order('record_date', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(normalizeLimit(limit, 100))
-  if (error) throw error
-  return data
+export async function listDailyRecords(userId: string, limit = 500): Promise<DailyRecordRow[]> {
+  const client = requireSupabase()
+  const pageSize = normalizeLimit(limit, 500)
+  const rows: DailyRecordRow[] = []
+  for (let offset = 0; offset <= MAX_TRANSACTION_ROWS; offset += pageSize) {
+    const { data, error } = await client
+      .from('daily_records')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('record_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (error) throw error
+    rows.push(...data)
+    if (rows.length > MAX_TRANSACTION_ROWS) {
+      throw new Error(`每日记录超过 ${MAX_TRANSACTION_ROWS} 条加载上限，请缩小检索范围。`)
+    }
+    if (data.length < pageSize) break
+  }
+  return rows
 }
 
 export async function upsertDailyRecord(userId: string, input: DailyRecordWrite): Promise<DailyRecordRow> {
@@ -131,7 +152,7 @@ export async function upsertDailyRecord(userId: string, input: DailyRecordWrite)
       title,
       content,
       mood,
-      tags: input.tags ?? [],
+      tags: normalizeTags(input.tags),
     }, { onConflict: 'id' })
     .select('*')
     .single()
@@ -179,22 +200,43 @@ export async function upsertResourceCategory(userId: string, input: ResourceCate
   return data
 }
 
-export async function listResources(userId: string, limit = 200): Promise<ResourceRow[]> {
-  const { data, error } = await requireSupabase()
-    .from('resources')
-    .select('*')
-    .eq('user_id', userId)
-    .is('deleted_at', null)
-    .order('updated_at', { ascending: false })
-    .limit(normalizeLimit(limit, 200))
-  if (error) throw error
-  return data
+export async function listResources(userId: string, limit = 500): Promise<ResourceRow[]> {
+  const client = requireSupabase()
+  const pageSize = normalizeLimit(limit, 500)
+  const rows: ResourceRow[] = []
+  for (let offset = 0; offset <= MAX_TRANSACTION_ROWS; offset += pageSize) {
+    const { data, error } = await client
+      .from('resources')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('updated_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (error) throw error
+    rows.push(...data)
+    if (rows.length > MAX_TRANSACTION_ROWS) {
+      throw new Error(`数字资源超过 ${MAX_TRANSACTION_ROWS} 条加载上限，请缩小检索范围。`)
+    }
+    if (data.length < pageSize) break
+  }
+  return rows
 }
 
 export async function upsertResource(userId: string, input: ResourceWrite): Promise<ResourceRow> {
   const description = input.description ?? ''
   if (byteLength(description) > MAX_RESOURCE_DESCRIPTION_BYTES) {
     throw new Error('资源描述不能超过 512 KiB。')
+  }
+  if (input.category_id) {
+    const { data: category, error: categoryError } = await requireSupabase()
+      .from('resource_categories')
+      .select('id, deleted_at')
+      .eq('id', input.category_id)
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (categoryError) throw categoryError
+    if (!category || category.deleted_at) throw new Error('所选资源分类不存在或已停用。')
   }
   const { data, error } = await requireSupabase()
     .from('resources')
@@ -205,7 +247,7 @@ export async function upsertResource(userId: string, input: ResourceWrite): Prom
       category_id: input.category_id ?? null,
       url: normalizeHttpUrl(input.url),
       description,
-      tags: input.tags ?? [],
+      tags: normalizeTags(input.tags),
       is_favorite: input.is_favorite ?? false,
     }, { onConflict: 'id' })
     .select('*')
@@ -220,6 +262,7 @@ export async function listAccounts(userId: string): Promise<AccountRow[]> {
     .select('*')
     .eq('user_id', userId)
     .is('deleted_at', null)
+    .eq('is_archived', false)
     .order('sort_order')
     .order('name')
   if (error) throw error
@@ -254,6 +297,7 @@ export async function listFinanceCategories(
     .select('*')
     .eq('user_id', userId)
     .is('deleted_at', null)
+    .eq('is_archived', false)
     .order('sort_order')
     .order('name')
   if (transactionType) query = query.eq('transaction_type', transactionType)
@@ -288,25 +332,35 @@ export async function listTransactions(
   userId: string,
   fromDate?: string,
   toDate?: string,
-  limit = 200,
+  limit = 500,
 ): Promise<TransactionRow[]> {
   const validFrom = fromDate ? validateDate(fromDate, '开始日期') : undefined
   const validTo = toDate ? validateDate(toDate, '结束日期') : undefined
   if (validFrom && validTo && validFrom > validTo) throw new Error('开始日期不能晚于结束日期。')
 
-  let query = requireSupabase()
-    .from('transactions')
-    .select('*')
-    .eq('user_id', userId)
-    .is('deleted_at', null)
-    .order('occurred_at', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(normalizeLimit(limit, 200))
-  if (validFrom) query = query.gte('occurred_at', validFrom)
-  if (validTo) query = query.lte('occurred_at', validTo)
-  const { data, error } = await query
-  if (error) throw error
-  return data
+  const pageSize = normalizeLimit(limit, 500)
+  const rows: TransactionRow[] = []
+  for (let offset = 0; offset <= MAX_TRANSACTION_ROWS; offset += pageSize) {
+    let query = requireSupabase()
+      .from('transactions')
+      .select('*')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('occurred_at', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1)
+    if (validFrom) query = query.gte('occurred_at', validFrom)
+    if (validTo) query = query.lte('occurred_at', validTo)
+    const { data, error } = await query
+    if (error) throw error
+    rows.push(...data)
+    if (rows.length > MAX_TRANSACTION_ROWS) {
+      throw new Error(`当前查询超过 ${MAX_TRANSACTION_ROWS} 笔账单上限，请缩小日期范围后重试。`)
+    }
+    if (data.length < pageSize) break
+  }
+  return rows
 }
 
 export async function upsertTransaction(userId: string, input: TransactionWrite): Promise<TransactionRow> {
@@ -315,6 +369,30 @@ export async function upsertTransaction(userId: string, input: TransactionWrite)
   }
   const note = input.note ?? ''
   if (byteLength(note) > MAX_TRANSACTION_NOTE_BYTES) throw new Error('账单备注不能超过 64 KiB。')
+  const currency = validateCurrency(input.currency ?? 'CNY')
+
+  if (input.account_id) {
+    const { data: account, error: accountError } = await requireSupabase()
+      .from('accounts')
+      .select('id, currency, is_archived, deleted_at')
+      .eq('id', input.account_id)
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (accountError) throw accountError
+    if (!account || account.deleted_at || account.is_archived) throw new Error('所选资金账户不存在或不可用。')
+    if (account.currency !== currency) throw new Error('账单币种必须与所选资金账户一致。')
+  }
+  if (input.category_id) {
+    const { data: category, error: categoryError } = await requireSupabase()
+      .from('finance_categories')
+      .select('id, transaction_type, is_archived, deleted_at')
+      .eq('id', input.category_id)
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (categoryError) throw categoryError
+    if (!category || category.deleted_at || category.is_archived) throw new Error('所选收支分类不存在或已停用。')
+    if (category.transaction_type !== input.transaction_type) throw new Error('收支分类与账单类型不匹配。')
+  }
 
   const { data, error } = await requireSupabase()
     .from('transactions')
@@ -326,7 +404,7 @@ export async function upsertTransaction(userId: string, input: TransactionWrite)
       occurred_at: validateDate(input.occurred_at, '交易日期'),
       account_id: input.account_id ?? null,
       category_id: input.category_id ?? null,
-      currency: validateCurrency(input.currency ?? 'CNY'),
+      currency,
       note,
     }, { onConflict: 'id' })
     .select('*')

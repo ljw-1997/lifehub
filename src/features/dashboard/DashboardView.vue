@@ -32,7 +32,7 @@ const modules = [
     <el-alert
       v-if="!isSupabaseConfigured"
       title="云端尚未配置：当前为界面预览模式"
-      description="完成 Supabase 环境变量配置后，即可启用 GitHub 登录。当前阶段业务数据功能尚未开放。"
+      description="完成 Supabase 环境变量配置后，即可启用 GitHub 登录。未登录时使用本机预览数据；登录后可将业务数据保存到云端。"
       type="warning"
       :closable="false"
       show-icon
@@ -69,19 +69,19 @@ const modules = [
             <div class="section-eyebrow">PROJECT STATUS</div>
             <h2>平台建设进度</h2>
           </div>
-          <span class="status-chip"><span class="status-dot" /> 第一阶段</span>
+          <span class="status-chip"><span class="status-dot" /> 第三阶段</span>
         </div>
         <div class="progress-item">
-          <div class="progress-copy"><span>基础框架与页面布局</span><strong>已搭建</strong></div>
+          <div class="progress-copy"><span>基础框架与页面布局</span><strong>已完成</strong></div>
           <div class="progress-track"><span style="width: 100%" /></div>
         </div>
         <div class="progress-item">
-          <div class="progress-copy"><span>云端认证与数据连接</span><strong>配置中</strong></div>
-          <div class="progress-track"><span style="width: 34%" /></div>
+          <div class="progress-copy"><span>数据库、权限与知识库</span><strong>已交付</strong></div>
+          <div class="progress-track"><span style="width: 100%" /></div>
         </div>
         <div class="progress-item">
-          <div class="progress-copy"><span>业务模块与离线同步</span><strong>后续阶段</strong></div>
-          <div class="progress-track"><span style="width: 8%" /></div>
+          <div class="progress-copy"><span>日记、资源与记账 CRUD</span><strong>第三阶段</strong></div>
+          <div class="progress-track"><span style="width: 72%" /></div>
         </div>
       </div>
 

@@ -8,6 +8,7 @@ import { initializeLocalDatabase } from '@/services/database/local-db'
 import './styles/variables.css'
 import './styles/global.css'
 import './styles/responsive.css'
+import './styles/business-modules.css'
 
 async function bootstrap(): Promise<void> {
   try {

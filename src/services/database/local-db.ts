@@ -1,10 +1,13 @@
 import Dexie, { type Table } from 'dexie'
 import { ref } from 'vue'
 import type {
+  LocalAccount,
   LocalAttachment,
   LocalDailyRecord,
+  LocalFinanceCategory,
   LocalKnowledgeNote,
   LocalResource,
+  LocalResourceCategory,
   LocalTransaction,
 } from '@/types/database'
 import type { SyncConflict, SyncOperation } from '@/types/sync'
@@ -18,6 +21,9 @@ interface SyncMetaRecord {
 class LifeHubDatabase extends Dexie {
   dailyRecords!: Table<LocalDailyRecord, string>
   resources!: Table<LocalResource, string>
+  resourceCategories!: Table<LocalResourceCategory, string>
+  accounts!: Table<LocalAccount, string>
+  financeCategories!: Table<LocalFinanceCategory, string>
   transactions!: Table<LocalTransaction, string>
   knowledgeNotes!: Table<LocalKnowledgeNote, string>
   attachments!: Table<LocalAttachment, string>
@@ -59,6 +65,20 @@ class LifeHubDatabase extends Dexie {
           if (typeof record.syncStatus !== 'string') record.syncStatus = 'local-only'
         })
       })
+
+    this.version(3).stores({
+      dailyRecords: 'id,userId,recordDate,updatedAt,deletedAt',
+      resources: 'id,userId,title,categoryId,updatedAt,deletedAt',
+      resourceCategories: 'id,userId,name,sortOrder,updatedAt,deletedAt',
+      accounts: 'id,userId,name,currency,sortOrder,updatedAt,deletedAt',
+      financeCategories: 'id,userId,transactionType,name,sortOrder,updatedAt,deletedAt',
+      transactions: 'id,userId,type,occurredAt,categoryId,updatedAt,deletedAt',
+      knowledgeNotes: 'id,userId,title,updatedAt,deletedAt,format,syncStatus',
+      attachments: 'id,userId,entityType,entityId,uploadStatus,updatedAt',
+      outbox: 'mutationId,userId,entity,entityId,createdAt,status',
+      syncMeta: 'key,updatedAt',
+      conflicts: 'conflictId,userId,entity,entityId,detectedAt,resolution',
+    })
   }
 }
 

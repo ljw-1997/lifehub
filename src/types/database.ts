@@ -14,6 +14,12 @@ export interface LocalDailyRecord extends LocalBaseRecord {
   tags: string[]
 }
 
+export interface LocalResourceCategory extends LocalBaseRecord {
+  name: string
+  color: string
+  sortOrder: number
+}
+
 export interface LocalResource extends LocalBaseRecord {
   title: string
   url?: string | null
@@ -21,6 +27,23 @@ export interface LocalResource extends LocalBaseRecord {
   categoryId?: string | null
   tags: string[]
   favorite: boolean
+}
+
+export interface LocalAccount extends LocalBaseRecord {
+  name: string
+  currency: string
+  openingBalanceMinor: number
+  sortOrder: number
+  isArchived: boolean
+}
+
+export interface LocalFinanceCategory extends LocalBaseRecord {
+  transactionType: 'income' | 'expense'
+  name: string
+  icon?: string | null
+  color: string
+  sortOrder: number
+  isArchived: boolean
 }
 
 export interface LocalTransaction extends LocalBaseRecord {
